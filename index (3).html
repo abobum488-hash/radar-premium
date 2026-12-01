@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Radar — Бонусы за рекламу</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0a1846;
+      color: #ffffff;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 400px;
+      background: #112466;
+      border: 1px solid #3c82eb;
+      border-radius: 20px;
+      padding: 24px;
+      text-align: center;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(34, 224, 138, 0.15);
+      color: #22e08a;
+      border: 1px solid #22e08a;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 22px; margin-bottom: 10px; }
+    p { font-size: 14px; color: #b8ccf8; line-height: 1.5; margin-bottom: 22px; }
+    .btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 14px;
+      background: #22e08a;
+      color: #072217;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .status {
+      margin-top: 16px;
+      font-size: 13px;
+      color: #ffd166;
+      min-height: 20px;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">📡 RADAR BONUS</div>
+    <h1>+3 поиска на 5 букв</h1>
+    <p>Посмотрите короткую рекламу до конца, и бонусные поиски автоматически зачислятся на ваш аккаунт в боте.</p>
+    <button id="watchBtn" class="btn">📢 Смотреть рекламу</button>
+    <div id="status" class="status"></div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const zoneId = "__MONETAG_ZONE_ID__";
+    const initData = (tg && tg.initData) || "";
+
+    const btn = document.getElementById("watchBtn");
+    const statusEl = document.getElementById("status");
+
+    function setStatus(msg) {
+      statusEl.textContent = msg;
+    }
+
+    function ensureSdkLoaded() {
+      return new Promise((resolve, reject) => {
+        const fnName = "show_" + zoneId;
+        if (typeof window[fnName] === "function") {
+          return resolve(window[fnName]);
+        }
+        const s = document.createElement("script");
+        s.src = "__MONETAG_SDK_URL__";
+        s.setAttribute("data-zone", zoneId);
+        s.setAttribute("data-sdk", fnName);
+        s.onload = () => {
+          if (typeof window[fnName] === "function") resolve(window[fnName]);
+          else reject(new Error("Функция SDK " + fnName + " не найдена. Проверьте Zone ID."));
+        };
+        s.onerror = () => reject(new Error("Не удалось загрузить скрипт Monetag. Отключите AdBlock/VPN."));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function grantReward() {
+      try {
+        const res = await fetch("/monetag/reward", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData: initData })
+        });
+        const data = await res.json();
+        setStatus(data.message || (data.ok ? "Бонус начислен!" : "Не удалось начислить бонус."));
+        if (data.ok && tg) setTimeout(() => tg.close(), 1800);
+        else btn.disabled = false;
+      } catch (e) {
+        setStatus("Ошибка связи с ботом. Попробуйте ещё раз.");
+        btn.disabled = false;
+      }
+    }
+
+    btn.addEventListener("click", async () => {
+      if (!zoneId || zoneId.includes("ВАШ_ZONE_ID") || zoneId.includes("__MONETAG")) {
+        setStatus("Ошибка: не задан MONETAG_ZONE_ID.");
+        return;
+      }
+      btn.disabled = true;
+      setStatus("Загружаем рекламу...");
+      try {
+        const showAd = await ensureSdkLoaded();
+        await showAd();
+        setStatus("Начисляем бонус...");
+        await grantReward();
+      } catch (err) {
+        console.error(err);
+        setStatus("Реклама не загрузилась: " + (err && err.message ? err.message : "нет доступных объявлений"));
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
